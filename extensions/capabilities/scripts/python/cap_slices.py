@@ -239,7 +239,7 @@ class Project:
             for base in sorted(self.root.glob(pattern)):
                 for path in sorted(base.rglob("spec.md")) if base.is_dir() else []:
                     source = cap.source_of(self.root, path.parent)
-                    if source.startswith((cap.CATALOG + "/", MAPS + "/")) or any(part.startswith(".") for part in source.split("/")):
+                    if source.startswith((cap.CATALOG + "/", MAPS + "/")) or any(part.startswith(".") or part == cap.ARCHIVE_DIR for part in source.split("/")):
                         continue
                     found[source] = path
         specs = []

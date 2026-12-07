@@ -588,6 +588,38 @@ DEFENSE_MUTANTS = [
 ]
 
 
+# Reconcile: what a change left obsolete is retired, archived, dropped, and taken out of the index.
+RECONCILE_MODULES = ["test_reconcile.py"]
+RECONCILE_MUTANTS = [
+    ("reconcile-code-gone-off", '            if len(gone) == len(row["code"]):', "            if False:"),
+    ("reconcile-emptied-off", '        return [item["name"] for item in self.capabilities if not item["rules"] and item["retired"]]', "        return []"),
+    ("reconcile-spec-any-rule-retired", "        if ids and all(rule_id in catalog.retired and rule_id not in catalog.live for rule_id in ids):", "        if ids and any(rule_id in catalog.retired for rule_id in ids):"),
+    ("reconcile-slice-claimed-not-archived", "            if claims and all(spec in archived for spec in claims):", "            if claims:"),
+    ("reconcile-docs-take-hidden", '                if path.is_file() and not any(part.startswith(".") or part == "node_modules"', '                if path.is_file() and not any(part == "node_modules"'),
+    ("reconcile-plan-without-observed", '        if not str(item.get("observed", "")).strip():', "        if False:"),
+    ("reconcile-plan-twice", '        if item["rule"] in seen:', "        if False:"),
+    ("reconcile-record-unknown-rule", "    if missing:\n        raise cap.CapError(\"not in the catalog now", "    if False:\n        raise cap.CapError(\"not in the catalog now"),
+    ("reconcile-evidence-names-the-spec", '    evidence = "".join(evidence_block(item, record)', '    evidence = "".join(evidence_block(item, "specs/002-public")'),
+    ("reconcile-evidence-for-replaced", '+ "\\n" for item in plan if item["replaced_by"] == "none")', '+ "\\n" for item in plan)'),
+    ("reconcile-archive-live-spec", "        if live:\n            raise", "        if False:\n            raise"),
+    ("reconcile-archive-the-change", "        if change is not None and name == cap.source_of(root, change):", "        if False:"),
+    ("reconcile-archive-overwrites", "            if target.exists():", "            if False:"),
+    ("reconcile-dry-run-writes", '    if dry_run or result["status"] == "clean":', '    if result["status"] == "clean":'),
+    ("reconcile-drop-not-written", '    lines.insert(end, "- Dropped: %s" % why)', "    pass"),
+    ("reconcile-dependents-still-wait", '            lines[i] = "%s: %s" % (label, ", ".join(kept) if kept else "none")', "            pass"),
+    ("reconcile-index-row-kept", "        if capabilities:\n            cap.write_file(root / cap.INDEX", "        if False:\n            cap.write_file(root / cap.INDEX"),
+]
+RECONCILE_DOOR_MUTANTS = [
+    ("reconcile-archive-is-a-change", ' or ARCHIVE_DIR in name.split("/")[:-1]', ""),
+    ("reconcile-archive-is-a-removal", '            if MARK in before and moved and MARK in (read(self.root / moved) or ""):', "            if False:"),
+    ("reconcile-any-deletion-is-fine", '            if MARK in before and moved and MARK in (read(self.root / moved) or ""):', "            if MARK in before and text is None:"),
+    ("reconcile-rebuild-readds-retired", '            if states[name] == "retired":\n                continue  # Taken', '            if False:\n                continue  # Taken'),
+]
+RECONCILE_SLICE_MUTANTS = [
+    ("reconcile-slices-read-the-archive", ' or part == cap.ARCHIVE_DIR for part in source.split("/")', ' for part in source.split("/")'),
+]
+
+
 def main():
     wanted = set(sys.argv[1:])
     survivors = 0
@@ -607,6 +639,9 @@ def main():
             (SLICE_DOOR_MUTANTS, "capabilities.py", SLICE_MODULES),
             (COVERAGE_MUTANTS, "capabilities.py", COVERAGE_MODULES),
             (DEFENSE_MUTANTS, "capabilities.py", DEFENSE_MODULES),
+            (RECONCILE_MUTANTS, "cap_reconcile.py", RECONCILE_MODULES),
+            (RECONCILE_DOOR_MUTANTS, "capabilities.py", RECONCILE_MODULES),
+            (RECONCILE_SLICE_MUTANTS, "cap_slices.py", RECONCILE_MODULES),
         )
         for group, target, modules in groups:
             for name, old, new in group:

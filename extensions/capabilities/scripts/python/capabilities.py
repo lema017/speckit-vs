@@ -48,6 +48,8 @@ EXTENSION_DIR = ".specify/extensions/capabilities"
 CONFIG = EXTENSION_DIR + "/capabilities-config.yml"
 LOCK_NAME = "capability-delta.lock.json"
 DOCS = ("spec.md", "capability-delta.md")
+# Specs of features the product no longer has, moved there by reconcile tidy: <feature root>/_archive/<folder>.
+ARCHIVE_DIR = "_archive"
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
 
 MARK = "<!-- capability-delta:v1 -->"
@@ -2375,6 +2377,8 @@ def cmd_index(root, rebuild):
         added = []
         for name in missing:
             line, marked = row_for(name)
+            if states[name] == "retired":
+                continue  # Taken out of the index when its last rule was retired: it stays out.
             designed = designed or marked
             added.append(line)
         if added:
@@ -2523,7 +2527,13 @@ def in_catalog(name):
 
 
 def not_a_change(name):
-    return in_catalog(name) or (name.startswith(".specify/") and not name.startswith(".specify/bugs/"))
+    return in_catalog(name) or (name.startswith(".specify/") and not name.startswith(".specify/bugs/")) or ARCHIVE_DIR in name.split("/")[:-1]
+
+
+def archived_copy(name):
+    """Where ``reconcile tidy`` puts a spec it archives: <feature root>/_archive/<folder>/<file>."""
+    parts = name.split("/")
+    return "/".join(parts[:-2] + [ARCHIVE_DIR] + parts[-2:]) if len(parts) >= 3 else None
 
 
 class Check:
@@ -2650,6 +2660,9 @@ class Check:
         text = read(self.root / name)
         before = self.show(self.merge_base, name)
         if before is not None:
+            moved = archived_copy(name) if text is None else None
+            if MARK in before and moved and MARK in (read(self.root / moved) or ""):
+                return  # Archived by reconcile tidy: the spec moved to _archive/ together with its delta.
             if MARK in before and (text is None or MARK not in text):
                 self.hard.append("%s: a registered capability delta was removed (document deleted, renamed or marker gone)" % name)
             return
@@ -3301,6 +3314,14 @@ def run_graph(args):
     return subprocess.run([sys.executable, "-I", "-S", str(gate), *args], check=False).returncode
 
 
+def load_reconcile():
+    """What a change left obsolete has its own file, loaded like the slices."""
+    spec = importlib.util.spec_from_file_location("cap_reconcile", str(Path(__file__).resolve().with_name("cap_reconcile.py")))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def load_slices():
     """The slices have their own file. It is loaded from here and gets this module, so it reads the catalog with these parsers."""
     spec = importlib.util.spec_from_file_location("cap_slices", str(Path(__file__).resolve().with_name("cap_slices.py")))
@@ -3316,6 +3337,8 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     if sys.argv[1:2] == ["slices"]:
         return load_slices().main(sys.modules[__name__], sys.argv[2:])
+    if sys.argv[1:2] == ["reconcile"]:
+        return load_reconcile().main(sys.modules[__name__], sys.argv[2:])
     # Intermixed, so the rule ids of defer may come after the options: defer --change specs/001-x R-a R-b.
     args = build_parser().parse_intermixed_args()
     root = Path(args.root).resolve()
