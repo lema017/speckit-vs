@@ -2,6 +2,13 @@
 
 <!-- insert new changelog below this comment -->
 
+## [1.6.13] - 2026-12-07
+
+### Changed
+
+- feat(capabilities): reconcile the docs with what a change took away
+- chore: begin 1.6.13.dev0 development
+
 ## [1.6.12] - 2026-11-23
 
 ### Changed
