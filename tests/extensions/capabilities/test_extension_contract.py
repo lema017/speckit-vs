@@ -19,7 +19,7 @@ from tests.conftest import requires_bash
 
 from .conftest import EXT_DIR, MARK, ROOT, SCRIPT, modified, spec_text
 
-COMMANDS = {"slice", "size", "context", "clarify-context", "review", "fold", "record", "check", "bootstrap", "locate"}
+COMMANDS = {"slice", "size", "context", "clarify-context", "review", "fold", "record", "reconcile", "check", "bootstrap", "locate"}
 OLD_SENTENCE = "If a `before_specify` hook ran successfully in the Pre-Execution Checks above, it will have created/switched to a git branch"
 NEW_SENTENCE = "If a `before_specify` hook's output contains `BRANCH_NAME` and `FEATURE_NUM`, that hook created or switched to a git branch."
 NO_INVENT = "A hook that does not output them created no branch: do not infer or invent these values."
@@ -50,8 +50,9 @@ def test_hooks_are_mandatory_and_unconditional():
         "before_plan": ["size", "review"],
         # analyze is the core command: the extension makes it part of the flow, after the tasks are measured.
         "after_tasks": ["size", "speckit.analyze"],
-        "after_implement": ["fold"],
-        "after_converge": ["fold"],
+        # The fold publishes the change first: reconcile reads the catalog it left.
+        "after_implement": ["fold", "reconcile"],
+        "after_converge": ["fold", "reconcile"],
     }
     for entries in hooks.values():
         for hook in entries:
@@ -339,7 +340,7 @@ def installed_project(tmp_path_factory) -> Path:
 @requires_bash
 def test_install_registers_hooks_commands_and_config(installed_project: Path):
     hooks = yaml.safe_load((installed_project / ".specify" / "extensions.yml").read_text(encoding="utf-8"))["hooks"]
-    for event, commands in (("before_specify", ["slice", "context"]), ("before_clarify", ["clarify-context"]), ("after_specify", ["size", "review"]), ("before_plan", ["size", "review"]), ("after_tasks", ["size", "speckit.analyze"]), ("after_implement", ["fold"]), ("after_converge", ["fold"])):
+    for event, commands in (("before_specify", ["slice", "context"]), ("before_clarify", ["clarify-context"]), ("after_specify", ["size", "review"]), ("before_plan", ["size", "review"]), ("after_tasks", ["size", "speckit.analyze"]), ("after_implement", ["fold", "reconcile"]), ("after_converge", ["fold", "reconcile"])):
         registered = [hook for hook in hooks[event] if hook["extension"] == "capabilities"]
         assert [hook["command"] for hook in registered] == [command if command.startswith("speckit.") else "speckit.capabilities.%s" % command for command in commands]
         assert all(hook["optional"] is False for hook in registered)
@@ -548,8 +549,8 @@ def test_locate_goes_to_the_catalog_then_the_graph_then_the_code_and_the_graph_n
 
 def test_only_the_gate_touches_graphify():
     scripts = EXT_DIR / "scripts" / "python"
-    assert sorted(path.name for path in scripts.iterdir() if path.suffix == ".py") == ["cap_graph.py", "cap_slices.py", "capabilities.py"]
-    for name in ("capabilities.py", "cap_slices.py"):
+    assert sorted(path.name for path in scripts.iterdir() if path.suffix == ".py") == ["cap_graph.py", "cap_reconcile.py", "cap_slices.py", "capabilities.py"]
+    for name in ("capabilities.py", "cap_slices.py", "cap_reconcile.py"):
         main = (scripts / name).read_text(encoding="utf-8")
         assert '"graphify"' not in main and "GRAPHIFY_" not in main
     for name in COMMANDS:

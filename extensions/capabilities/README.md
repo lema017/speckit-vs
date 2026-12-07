@@ -178,8 +178,8 @@ A spec is never split without your yes. `check` leaves a note for a spec over th
 | `before_clarify` | `clarify-context` | Nothing. It tells both `clarify` and `clarify-deep` what is settled, what to ask, and what the change reaches |
 | `before_plan` | `size`, then `review` | As after `specify`. `review` writes the lock, only after you decide |
 | `after_tasks` | `size`, then `analyze` | `size` as after `specify`, with the tasks counted. `analyze` is the core command: it checks that the spec, the plan and the tasks agree, and writes nothing |
-| `after_implement` | `fold` | Catalog and lock |
-| `after_converge` | `fold` | Catalog and lock |
+| `after_implement` | `fold`, then `reconcile` | `fold`: catalog and lock. `reconcile`: what the change left obsolete (see below) |
+| `after_converge` | `fold`, then `reconcile` | As after `implement` |
 
 Prompts run hooks in install order, so install `capabilities` before `git` if you want `fold` to run before the commit offer.
 
@@ -210,6 +210,7 @@ It speaks the protocol of Claude Code and Codex. Other agents leave the output o
 | `speckit.capabilities.slice` | Cuts a request, or the `[designed]` rules of a capability, into slices of one spec each, and waits for your approval. With a slice id or `next`, it says what that slice builds and what other slices own | A slice map under `specs/_slices/`, only after you approve |
 | `speckit.capabilities.size` | Measures the spec of the current feature against the slice budget. Over the budget, it proposes a split and waits for you | Nothing until you decide. Then the split, or `slice-budget.json` |
 | `speckit.capabilities.record` | Records a change made without the fork's commands. Finds what the branch changed in the product, proposes the delta of every rule a person can observe, and waits for your approval. Then reviews and folds it, which maps each rule to its code in the graph. It also lists specs whose delta never reached the catalog | A record under `specs/_capabilities/_changes/`, and the catalog, only after you approve |
+| `speckit.capabilities.reconcile` | Finds what a change left obsolete, retires it, archives old specs, drops slices and rewrites the docs of the project. Runs after the fold by itself, and by hand whenever you like | The catalog through a record, `specs/_archive/`, the slice maps, `README*.md` and `docs/`. Never code, tests or `specs/_product/`. Nothing is committed |
 | `speckit.capabilities.locate` | Answers where a behaviour lives, which change set it and which tests cover it, from the catalog first. Says when part of the answer comes from the code | Nothing of yours. The graph leaves its own untracked files (see below) |
 
 The script has subcommands for them: `scaffold --capability <name> --covers "<one line>"` and `locate [--capability <name>]`. `clarify-context [--change <dir>]` gives the hook the feature, its parsed delta, every capability, and in `slice` what other slices own and the size of the spec. It ends with exit code 0 when there is no feature, because `clarify` reports that itself.
@@ -226,6 +227,32 @@ The script has subcommands for them: `scaffold --capability <name> --covers "<on
 | `record` | The folder a record of this branch would use |
 
 `review` answers `unlinked` with `stamped` and `unchanged`: the requirements (`FR-###`) of the spec that no rule of the delta links. A spec of twelve requirements that brings one rule to the catalog usually left rules out. The command asks, for each one, whether it sets something a person can observe, and proposes the entry if it does.
+
+## When a change takes a feature away
+
+A change can remove a feature or replace it: the app turns public and the login goes. The rules of login, the spec that built them, the slices that were to build more of it and the docs of the project would still describe it. `speckit.capabilities.reconcile` runs after the fold, after `implement` and after `converge`, and keeps the documentation to what is built:
+
+| What is obsolete | How it is found | What happens |
+|---|---|---|
+| A rule the change declared `REMOVED` | The delta | The fold already retired it. `reconcile` reports it |
+| A rule whose code is gone | Every `Code` anchor of the rule fails | The agent confirms it in the code and retires it through a record under `_changes/`, with the evidence |
+| A rule the change contradicts, with its code still there | The agent, only in the capabilities the change touches. It quotes the sentence | Retired the same way |
+| A spec whose every rule is retired | The script | Moved to `<feature root>/_archive/<folder>/` with an `ARCHIVED.md`: when, which change and why |
+| A slice nothing will build now | Its spec is archived, or every rule it names is retired | `- Dropped: <why>`. The slices that waited for it stop waiting |
+| A capability left without rules | The script | Leaves the index. Its folder stays, with its history |
+| The docs of the project | The agent searches `README*.md` and `docs/` for the terms of the retired and the new rules | Rewrites what describes the feature that is gone, and updates what describes the new one |
+
+It decides on its own and reports at the end, one line per change with its reason. It never touches code or tests, never deletes a spec, never touches `specs/_product/`, and commits nothing: `git diff` shows every change. When nothing is obsolete it says so in one line and reads no docs.
+
+The script does the deterministic part, with no model:
+
+| Subcommand | What it does |
+|---|---|
+| `reconcile scan [--change <dir>]` | Lists the rules the change declared `REMOVED`, the built rules whose code is gone, the specs, slices and capabilities that are obsolete, and the docs of the project. Writes nothing |
+| `reconcile record --plan <file or ->` | Retires the rules of a JSON plan, `[{"rule", "observed", "replaced_by", "tests"}]`, through a record: review, prepare, the Retirement Evidence, and apply |
+| `reconcile tidy [--dry-run] [--archive <dir>=<why>] [--drop <D-id>=<why>]` | Archives the obsolete specs, drops the slices and takes emptied capabilities out of the index. It refuses to archive a spec that still builds a live rule, or the change itself |
+
+Without `--change`, the change is the feature of the run, as for the fold. An archived spec is not a change for `check`, and it does not count as the spec of its slice. A spec deleted without going through `tidy` is still an error in CI.
 
 ## When a change retires rules, or only moves code
 

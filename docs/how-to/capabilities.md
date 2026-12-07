@@ -40,6 +40,8 @@ You use the fork's commands as usual. The extension adds hooks to the flow:
 
    Then `/speckit.converge` compares the code with the spec until it reports converged, and the fold runs again.
 
+   After each fold, `reconcile` looks for what the change left obsolete (see [When a change takes a feature away](#when-a-change-takes-a-feature-away)). When nothing is, it says so in one line.
+
 5. **CI** runs `check` on the pull request. A folded change is `prepared` on the branch and `ready` only once `check` has run against this revision and its test report.
 
 A change made without the fork's commands, such as a plan of your own carried straight into code, still ends in the catalog. It needs no spec:
@@ -54,7 +56,19 @@ The block the extension writes in the agent file, such as `CLAUDE.md`, names the
 - **The agent's `Stop` hook**, in Claude Code and Codex. When the agent is about to end its turn with a spec done and not folded, or with product code that nothing records, it sends the agent back once with what is missing. `stop_check: block` in `capabilities-config.yml` sends it back at every stop, and `off` turns it off.
 - **`check`** notes the same, plus the specs merged without their fold and the rules whose code a later change cannot find.
 
-Three things come up when a change retires a feature, or only moves code:
+### When a change takes a feature away
+
+Say login with Google was built months ago, and now the app turns public and the login code is deleted. The new spec may not declare `REMOVED` for every rule of login. After the fold, `reconcile` keeps the documentation to what is built:
+
+- **Rules.** It retires the rules whose code is gone, and the ones the new spec contradicts, each with its evidence: the deleted code or the sentence. They go through a record under `specs/_capabilities/_changes/`, so the history says when and why.
+- **Old specs.** A spec whose every rule is retired moves to `specs/_archive/<folder>/`, with an `ARCHIVED.md` that says which change made it obsolete. It is not deleted, and the progress page and the agent's context stop showing it.
+- **Slice maps.** A slice nothing will build now gets `Dropped: <why>`, and the slices that waited for it stop waiting.
+- **The index.** A capability left without rules leaves it. Its folder keeps the history.
+- **The docs of the project.** It rewrites the parts of `README*.md` and `docs/` that describe the feature that is gone, and updates what describes the new behaviour.
+
+It decides by itself and reports what it did, one line each, with the reason. It never touches code, tests or `specs/_product/`, and commits nothing: review it with `git diff`, and undo any part with git. Run `/speckit.capabilities.reconcile` by hand at any time, for example after deleting a feature without a spec.
+
+Three more things come up when a change retires a feature, or only moves code:
 
 | What happens | What you do |
 |---|---|
@@ -77,6 +91,8 @@ specs/_capabilities/
 └── _changes/20261104-fix-expiry/ # rule changes and designs made outside specify
 specs/_slices/
 └── login.md                      # the slices of a request that was cut
+specs/_archive/
+└── 003-login-google/             # a spec of a feature the product no longer has, with ARCHIVED.md
 ```
 
 ## One spec, one slice

@@ -3,7 +3,7 @@ schema_version: "1.0"
 extension:
   id: capabilities
   name: "Capability Catalog"
-  version: "0.10.2"
+  version: "0.11.0"
   description: "Keeps the approved behaviour of each capability, its origin, its code and its tests discoverable across sessions."
   author: lema017
   repository: https://github.com/lema017/speckit-vs
@@ -36,6 +36,9 @@ provides:
     - name: speckit.capabilities.record
       file: commands/speckit.capabilities.record.md
       description: "Record in the catalog a change made without the fork's commands, with its code mapped in Graphify"
+    - name: speckit.capabilities.reconcile
+      file: commands/speckit.capabilities.reconcile.md
+      description: "Keep the documentation to what the product does: retire, archive and rewrite what a change left obsolete"
     - name: speckit.capabilities.check
       file: commands/speckit.capabilities.check.md
       description: "Report the state of the changes on this branch and the integrity of the catalog"
@@ -88,13 +91,19 @@ hooks:
       optional: false
       description: "Check that the spec, the plan and the tasks agree before implementing"
   after_implement:
-    command: speckit.capabilities.fold
-    optional: false
-    description: "Publish the delta and record what the code does"
+    - command: speckit.capabilities.fold
+      optional: false
+      description: "Publish the delta and record what the code does"
+    - command: speckit.capabilities.reconcile
+      optional: false
+      description: "Retire, archive and rewrite the documentation of what the change took away"
   after_converge:
-    command: speckit.capabilities.fold
-    optional: false
-    description: "Refresh the catalog after convergence"
+    - command: speckit.capabilities.fold
+      optional: false
+      description: "Refresh the catalog after convergence"
+    - command: speckit.capabilities.reconcile
+      optional: false
+      description: "Retire, archive and rewrite the documentation of what the change took away"
 
 events:
   stop:
